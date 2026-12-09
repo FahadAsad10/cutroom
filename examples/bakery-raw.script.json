@@ -1,0 +1,24 @@
+{
+  "host": "Sara · Crumb & Co",
+  "footer": "Raw recording · fictional bakery · synthetic voice",
+  "accent": [120, 200, 255],
+  "voice": "mb-us1",
+  "speed": 148,
+  "lead_in": 1.2,
+  "tail": 1.6,
+  "sections": [
+    {"title": "", "lines": [
+      "Okay. Is this recording?", 1.8,
+      "Okay.", 2.4,
+      "Hi, I'm Sara from Crumb and Co, a small bakery in Ancona.", 0.6,
+      "Our new menu launches on Friday.", 0.4,
+      "Sorry, let me say that again.", 1.5,
+      "Our new spring menu launches this Friday, with three pastries you can only get in April.", 2.2,
+      "The first is a lemon and ricotta tart.", 0.5,
+      "Then, a pistachio croissant, baked every morning at six.", 2.5,
+      "And the last one, which I'm proudest of, is a sourdough focaccia with wild garlic.", 1.2,
+      "If you come in before ten, the coffee is on us.", 2.0,
+      "Okay, I think that's it."
+    ]}
+  ]
+}

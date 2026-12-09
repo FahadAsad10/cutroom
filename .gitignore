@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+out/
+*.mp4
+*.webm
+*.wav
+!examples/*.mp4
+!web/*.mp4

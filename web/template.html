@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutroom · AI video editing agent</title>
+<meta name="description" content="Tell an AI agent how to edit your video: cut retakes and pauses, make it vertical, add captions and music. Runs in your browser. By Fahad Asad.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fahadasad10.github.io/cutroom/">
+<meta property="og:title" content="Cutroom: edit video by describing the edit">
+<meta property="og:description" content="An AI agent turns a raw recording into a tight, captioned vertical video from one sentence. Every tool call is on screen.">
+<meta property="og:image" content="https://fahadasad10.github.io/assets/cutroom.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #06070c; --panel: #10121a; --panel2: #161925; --line: #232738; --text: #edf0f7; --muted: #949bb2;
+  --cyan: #78c8ff; --violet: #8b7cff; --pink: #ff7ab6; --ok: #5ee6a8; --err: #ff7a85;
+  --grad: linear-gradient(110deg, #78c8ff, #8b7cff 55%, #ff7ab6);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+body::before { content: ""; position: fixed; inset: -20% -10% auto; height: 70vh; background: radial-gradient(closest-side, rgba(120,200,255,.10), transparent), radial-gradient(closest-side at 70% 40%, rgba(139,124,255,.13), transparent); pointer-events: none; z-index: -1; }
+a { color: var(--cyan); text-decoration: none; } a:hover { text-decoration: underline; }
+button { font: inherit; color: inherit; }
+.bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--line); font-size: 13.5px; background: rgba(6,7,12,.7); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5; }
+.bar span { color: var(--muted); }
+.wrap { max-width: 1380px; margin: 0 auto; padding: 22px 18px 40px; }
+.eyebrow { font: 600 11.5px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); }
+h1 { margin: 8px 0 4px; font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.03em; font-weight: 900; line-height: 1.05; }
+h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { color: var(--muted); max-width: 760px; margin: 0 0 18px; font-size: 15px; }
+.grid { display: grid; grid-template-columns: minmax(340px, 0.9fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.chat { display: flex; flex-direction: column; height: calc(100vh - 210px); min-height: 560px; position: sticky; top: 62px; }
+.chat .hd { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.chat .hd b { font-size: 15px; }
+.pill { font: 600 11px "JetBrains Mono", monospace; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.log { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; line-height: 1.45; }
+.msg.user { align-self: flex-end; background: var(--grad); color: #0a0b14; font-weight: 600; border-bottom-right-radius: 4px; }
+.msg.agent { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.trace { align-self: flex-start; width: 100%; display: flex; flex-direction: column; gap: 5px; }
+.step { font: 500 12px/1.45 "JetBrains Mono", monospace; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: #0d0f17; color: var(--muted); }
+.step b { color: var(--text); font-weight: 500; }
+.step.ok b::before { content: "✓ "; color: var(--ok); }
+.step.bad { border-color: rgba(255,122,133,.4); }
+.step.bad b::before { content: "✗ "; color: var(--err); }
+.step .out { display: block; color: #6f7690; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.thought { font-family: Inter, sans-serif; font-style: italic; background: transparent; border-style: dashed; }
+.sugg { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px 0; }
+.sugg button { border: 1px solid var(--line); background: var(--panel2); padding: 6px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sugg button:hover { border-color: var(--cyan); }
+.sugg button.star { border-color: transparent; background: var(--grad); color: #0a0b14; }
+form.ask { display: flex; gap: 8px; padding: 12px 16px 16px; }
+form.ask input { flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; color: var(--text); font: inherit; }
+form.ask input:focus { outline: none; border-color: var(--cyan); }
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 11px; padding: 9px 14px; font-weight: 700; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.btn.hot { border: 0; background: var(--grad); color: #0a0b14; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.stagewrap { padding: 14px; }
+.stage { position: relative; height: min(62vh, 560px); background: #030409 repeating-conic-gradient(#0b0d15 0 25%, #080a11 0 50%) 0 0 / 22px 22px; border-radius: 14px; display: grid; place-items: center; overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 24px); max-height: calc(100% - 24px); border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); background: #000; }
+.stage .badge { position: absolute; left: 12px; top: 12px; font: 600 11.5px "JetBrains Mono", monospace; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.14); padding: 5px 9px; border-radius: 8px; }
+.stage .bigplay { position: absolute; width: 72px; height: 72px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); backdrop-filter: blur(6px); font-size: 24px; cursor: pointer; }
+.stage .bigplay.hide { display: none; }
+video { display: none; }
+.transport { display: flex; align-items: center; gap: 10px; padding: 12px 2px 0; }
+.round { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--text); color: #000; cursor: pointer; flex: none; }
+.time { font: 500 12px "JetBrains Mono", monospace; color: var(--muted); }
+.spacer { flex: 1; }
+.seg { display: flex; gap: 3px; background: var(--panel2); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 8px; color: var(--muted); cursor: pointer; font-weight: 600; font-size: 12.5px; }
+.seg button.on { background: var(--line); color: var(--text); }
+.tlwrap { padding: 4px 14px 14px; }
+.tlwrap canvas { width: 100%; height: 112px; display: block; border-radius: 12px; background: var(--panel2); cursor: pointer; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); padding: 8px 2px 0; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 14px; }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+.stat { padding: 12px 14px; }
+.stat small { display: block; color: var(--muted); font-size: 12px; }
+.stat b { font-size: 20px; letter-spacing: -0.02em; }
+.stat b.cut { color: var(--ok); }
+.lower { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width: 760px) { .lower { grid-template-columns: 1fr; } }
+.box { padding: 14px; }
+.box h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.transcript { font-size: 13.5px; line-height: 1.75; max-height: 220px; overflow: auto; }
+.transcript span { cursor: pointer; border-radius: 4px; padding: 0 1px; }
+.transcript span.cut { color: #5a5f75; text-decoration: line-through; text-decoration-color: rgba(255,122,133,.7); }
+.transcript span.now { background: rgba(120,200,255,.25); color: #fff; }
+.edits { font: 500 12.5px/1.6 "JetBrains Mono", monospace; color: var(--muted); max-height: 160px; overflow: auto; margin: 0; padding-left: 18px; }
+.exp { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.prog { height: 6px; background: #22263a; border-radius: 9px; overflow: hidden; margin-top: 10px; display: none; }
+.prog i { display: block; height: 100%; width: 0; background: var(--grad); }
+.hint { color: var(--muted); font-size: 12.5px; }
+pre { font: 500 12px "JetBrains Mono", monospace; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre-wrap; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a href="../">← Fahad Asad</a>
+  <span>Runs in your browser. The demo agent uses a rule-based planner, so no API key is needed.</span>
+  <a href="https://github.com/FahadAsad10/cutroom" target="_blank" rel="noopener">Source on GitHub ↗</a>
+</div>
+<div class="wrap">
+  <div class="eyebrow">AI agent · video editing</div>
+  <h1>Cut<span class="g">room</span></h1>
+  <p class="sub">Describe the edit, the agent makes it. It reads the transcript, calls editing tools (cut, trim, tighten pauses, reframe, captions, music) on a non-destructive timeline, and you watch every step. Below is a raw 50-second recording with a false start, a retake and long pauses.</p>
+
+  <div class="grid">
+    <section class="card chat">
+      <div class="hd"><b>Edit chat</b><span class="pill" id="planner">planner: offline rules</span></div>
+      <div class="log" id="log">
+        <div class="msg agent">Hi! I've loaded Sara's raw recording (50.4s). Tell me what you want, for example <i>"Do the full edit for TikTok with music"</i>, or pick a suggestion.</div>
+      </div>
+      <div class="sugg" id="sugg"></div>
+      <form class="ask" id="ask"><input id="q" autocomplete="off" placeholder="e.g. cut the retake and make it vertical with captions"><button class="btn hot">Edit</button></form>
+    </section>
+
+    <section>
+      <div class="card stagewrap">
+        <div class="stage" id="stage">
+          <canvas id="cv"></canvas>
+          <span class="badge" id="badge">RAW · 16:9 · 50.4s</span>
+          <button class="bigplay" id="bigplay" aria-label="Play">▶</button>
+        </div>
+        <div class="transport">
+          <button class="round" id="play" aria-label="Play or pause">▶</button>
+          <span class="time" id="time">0:00.0 / 0:00.0</span>
+          <span class="spacer"></span>
+          <div class="seg" id="view"><button data-v="edit" class="on">Edited</button><button data-v="raw">Original</button></div>
+        </div>
+      </div>
+      <div class="card tlwrap" style="margin-top:14px;padding-top:14px">
+        <canvas id="tl"></canvas>
+        <div class="legend"><span><i style="background:var(--cyan)"></i>kept</span><span><i style="background:#3a2030"></i>cut</span><span><i style="background:rgba(255,255,255,.35)"></i>speech</span><span>Click to jump.</span></div>
+      </div>
+      <div class="stats">
+        <div class="card stat"><small>Length</small><b id="sLen">50.4s</b></div>
+        <div class="card stat"><small>Cut</small><b class="cut" id="sCut">0%</b></div>
+        <div class="card stat"><small>Shape</small><b id="sAsp">16:9</b></div>
+        <div class="card stat"><small>Captions</small><b id="sCap">off</b></div>
+        <div class="card stat"><small>Music</small><b id="sMus">off</b></div>
+      </div>
+      <div class="lower">
+        <div class="card box"><h3>Transcript</h3><div class="transcript" id="tr"></div></div>
+        <div class="card box">
+          <h3>Edit log</h3><ol class="edits" id="edits"><li>no edits yet</li></ol>
+          <div class="exp"><button class="btn hot" id="render">Render video</button><button class="btn" id="edl">Download edit (JSON)</button></div>
+          <div class="prog" id="prog"><i></i></div>
+          <p class="hint" id="rhint">Render records the edit in real time in your browser. The Python app renders with ffmpeg and lets Claude plan:</p>
+          <pre>python -m cutroom edit talk.mp4 \
+  "turn this into a 30 second teaser"</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<video id="v" playsinline preload="auto" crossorigin="anonymous"></video>
+<script>
+/*ENGINE*/
+</script>
+<script>
+const SAMPLE = /*SAMPLE*/;
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const video = $("#v"), cv = $("#cv"), tlc = $("#tl");
+const words = SAMPLE.words.map((w) => ({ text: w.word, start: w.start, end: w.end }));
+const tl = new CR.Timeline(SAMPLE.duration, words);
+const RATIO = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1, "4:5": 4 / 5 };
+let view = "edit", out = 0, playing = false, lastTs = 0;
+
+const SUGGESTIONS = [
+  ["Do the full edit for TikTok with music", true],
+  ["Cut the retake", false], ["Remove the long pauses", false], ["Cut the false start", false],
+  ["Make it vertical with karaoke captions", false], ["Turn this into a 20 second teaser", false],
+  ['Add a title "Spring menu at Crumb & Co"', false],
+  ["Undo", false], ["Delete the whole video", false],
+];
+$("#sugg").innerHTML = SUGGESTIONS.map(([t, s]) => `<button type="button" class="${s ? "star" : ""}">${t.replace(/</g, "&lt;")}</button>`).join("");
+$$("#sugg button").forEach((b) => b.onclick = () => ask(b.textContent));
+$("#ask").onsubmit = (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (q) { ask(q); $("#q").value = ""; } };
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busy = false;
+async function ask(text) {
+  if (busy) return; busy = true;
+  const log = $("#log");
+  log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div>`);
+  const trace = document.createElement("div"); trace.className = "trace"; log.appendChild(trace);
+  log.scrollTop = log.scrollHeight;
+  const run = CR.runAgent(text, tl, new CR.OfflinePlanner());
+  for (const s of run.steps) {
+    await sleep(s.kind === "tool" ? 260 : 180);
+    if (s.kind === "thought") trace.insertAdjacentHTML("beforeend", `<div class="step thought">${esc(s.text)}</div>`);
+    if (s.kind === "tool") {
+      const args = Object.entries(s.input || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+      trace.insertAdjacentHTML("beforeend", `<div class="step ${s.ok ? "ok" : "bad"}"><b>${esc(s.name)}(${esc(args)})</b><span class="out">→ ${esc(JSON.stringify(s.output))}</span></div>`);
+      refresh();
+    }
+    if (s.kind === "reply") log.insertAdjacentHTML("beforeend", `<div class="msg agent">${esc(s.text)}</div>`);
+    log.scrollTop = log.scrollHeight;
+  }
+  refresh(); out = 0; view = "edit"; syncView(); seekOut(0);
+  busy = false;
+}
+
+// ---------------------------------------------------------------- state → UI
+function refresh() {
+  const s = tl.summary();
+  $("#sLen").textContent = s.output_seconds.toFixed(1) + "s";
+  $("#sCut").textContent = Math.round(100 * (1 - tl.outputSeconds / tl.duration)) + "%";
+  $("#sAsp").textContent = tl.aspect;
+  $("#sCap").textContent = tl.captions;
+  $("#sMus").textContent = tl.music ? `${Math.round(tl.music.volume * 100)}%${tl.music.duck ? " · ducked" : ""}` : "off";
+  $("#edits").innerHTML = tl.log.length ? tl.log.map((e) => `<li>${esc(e)}</li>`).join("") : "<li>no edits yet</li>";
+  $("#tr").innerHTML = words.map((w, i) => `<span data-i="${i}" class="${tl.kept((w.start + w.end) / 2) ? "" : "cut"}">${esc(w.text)}</span>`).join(" ");
+  $$("#tr span").forEach((el) => el.onclick = () => { const w = words[+el.dataset.i]; if (view === "raw" || tl.kept(w.start + 0.01)) { video.currentTime = w.start; out = tl.toOutput(w.start + 0.01) ?? out; } });
+  updateBadge(); drawTimeline();
+}
+function updateBadge() {
+  $("#badge").textContent = view === "raw" ? `ORIGINAL · 16:9 · ${tl.duration.toFixed(1)}s` : `EDIT · ${tl.aspect} · ${tl.outputSeconds.toFixed(1)}s${tl.speed !== 1 ? ` · ${tl.speed}x` : ""}`;
+}
+
+// ---------------------------------------------------------------- playback of the edit
+function seekOut(o) {
+  out = Math.max(0, Math.min(o, tl.outputSeconds - 0.01));
+  const src = tl.toSource(out); if (src !== null) video.currentTime = src;
+}
+function syncView() { $$("#view button").forEach((b) => b.classList.toggle("on", b.dataset.v === view)); updateBadge(); }
+$$("#view button").forEach((b) => b.onclick = () => { view = b.dataset.v; syncView(); if (view === "edit") seekOut(out); });
+
+async function play() {
+  if (view === "edit" && out >= tl.outputSeconds - 0.05) seekOut(0);
+  ensureAudio(); await audio.ac.resume();
+  video.playbackRate = view === "edit" ? tl.speed : 1;
+  await video.play(); playing = true; $("#play").textContent = "❚❚"; $("#bigplay").classList.add("hide");
+}
+function pause() { video.pause(); playing = false; $("#play").textContent = "▶"; }
+const toggle = () => (playing ? pause() : play());
+$("#play").onclick = toggle; $("#bigplay").onclick = toggle; cv.onclick = toggle;
+video.addEventListener("ended", () => { pause(); if (onEnd) onEnd(); });
+let onEnd = null;
+
+function tick() {
+  if (playing && view === "edit") {
+    video.playbackRate = tl.speed;
+    const t = video.currentTime;
+    if (!tl.kept(t)) {
+      const next = tl.keep.find(([s]) => s > t);
+      if (next) video.currentTime = next[0] + 0.001; else { pause(); if (onEnd) onEnd(); }
+    }
+    const o = tl.toOutput(video.currentTime); if (o !== null) out = o;
+  }
+  if (!playing && view === "edit") { const o = tl.toOutput(video.currentTime); if (o !== null) out = o; }
+  if (playing && view === "raw") video.playbackRate = 1;
+  musicLevel();
+  draw(cv, false);
+  drawTimeline();
+  const cur = view === "edit" ? out : video.currentTime, total = view === "edit" ? tl.outputSeconds : tl.duration;
+  $("#time").textContent = `${fmt(cur)} / ${fmt(total)}`;
+  highlightWord();
+  requestAnimationFrame(tick);
+}
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+let lastWord = -1;
+function highlightWord() {
+  const t = video.currentTime;
+  const i = words.findIndex((w) => t >= w.start && t < w.end + 0.08);
+  if (i !== lastWord) { $("#tr .now")?.classList.remove("now"); if (i >= 0) $(`#tr span[data-i="${i}"]`)?.classList.add("now"); lastWord = i; }
+}
+
+// ---------------------------------------------------------------- drawing the frame
+function frameSize(aspect, exportMode) {
+  const vw = video.videoWidth || 960, vh = video.videoHeight || 540;
+  if (aspect === "16:9") return [vw, vh];
+  return { "9:16": [540, 960], "1:1": [540, 540], "4:5": [540, 675] }[aspect];
+}
+function draw(canvas, exportMode) {
+  const aspect = view === "raw" && !exportMode ? "16:9" : tl.aspect;
+  const [W, H] = frameSize(aspect);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext("2d");
+  const vw = video.videoWidth || 960, vh = video.videoHeight || 540;
+  // crop region of the source
+  const r = RATIO[aspect];
+  let sw = vw, sh = vh, sx = 0, sy = 0;
+  if (vw / vh > r) { sw = vh * r; sx = (vw - sw) * tl.focus; } else if (vw / vh < r) { sh = vw / r; sy = (vh - sh) / 2; }
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  if (video.readyState >= 2) ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H);
+  if (view === "raw" && !exportMode) return;
+  const t = video.currentTime, o = tl.toOutput(t) ?? out;
+  if (tl.title && o < tl.title.seconds) drawTitle(ctx, W, H, tl.title.text, o, tl.title.seconds);
+  if (tl.captions !== "off") drawCaptions(ctx, W, H, t);
+  if (tl.fades) {
+    const a = Math.max(0, 1 - o / tl.fades, 1 - (tl.outputSeconds - o) / tl.fades);
+    if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; ctx.fillRect(0, 0, W, H); }
+  }
+}
+function drawTitle(ctx, W, H, text, o, dur) {
+  const a = Math.min(1, o / 0.25, (dur - o) / 0.3);
+  const fs = Math.round(Math.min(W, H) * (W < H ? 0.085 : 0.07));
+  ctx.save(); ctx.globalAlpha = Math.max(0, a);
+  ctx.font = `900 ${fs}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const lines = wrap(ctx, text, W * 0.86);
+  lines.forEach((ln, i) => { const y = H * 0.1 + i * fs * 1.12; ctx.lineWidth = fs * 0.14; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.lineJoin = "round"; ctx.strokeText(ln, W / 2, y); ctx.fillStyle = "#fff"; ctx.fillText(ln, W / 2, y); });
+  ctx.restore();
+}
+function wrap(ctx, text, max) {
+  const out = []; let cur = "";
+  for (const w of text.split(" ")) { const n = cur ? cur + " " + w : w; if (cur && ctx.measureText(n).width > max) { out.push(cur); cur = w; } else cur = n; }
+  if (cur) out.push(cur); return out;
+}
+const LINE = { "16:9": 40, "9:16": 22, "1:1": 26, "4:5": 26 };
+function captionChunks() { // same grouping as render.caption_chunks, in source time
+  const chunks = []; let cur = [];
+  for (const w of tl.keptWords()) {
+    const len = [...cur, w].map((x) => x.text).join(" ").length;
+    if (cur.length && (len > LINE[tl.aspect] || ((tl.toOutput(w.start) ?? 0) - (tl.toOutput(cur[cur.length - 1].end - 0.01) ?? 0)) > 0.45)) { chunks.push(cur); cur = []; }
+    cur.push(w);
+    if (/[.?!]$/.test(w.text)) { chunks.push(cur); cur = []; }
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+let chunkCache = { key: "", chunks: [] };
+function drawCaptions(ctx, W, H, t) {
+  const key = JSON.stringify([tl.keep, tl.aspect]);
+  if (chunkCache.key !== key) chunkCache = { key, chunks: captionChunks() };
+  const c = chunkCache.chunks.find((ch) => t >= ch[0].start - 0.05 && t < ch[ch.length - 1].end + 0.35);
+  if (!c) return;
+  const karaoke = tl.captions === "karaoke", boxed = tl.captions === "boxed";
+  const fs = Math.round((W < H ? W * 0.075 : H * 0.055) * (karaoke ? 1.12 : 1));
+  ctx.save(); ctx.font = `${karaoke ? 900 : 700} ${fs}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  const toks = c.map((w) => (karaoke ? w.text.toUpperCase() : w.text));
+  const line = toks.join(" "), lw = ctx.measureText(line).width, y = H * (W < H ? 0.875 : 0.86);
+  if (boxed) { ctx.fillStyle = "rgba(10,10,20,.8)"; const px = fs * 0.45; ctx.beginPath(); (ctx.roundRect || ctx.rect).call(ctx, W / 2 - lw / 2 - px, y - fs * 0.75, lw + px * 2, fs * 1.5, fs * 0.25); ctx.fill(); }
+  let x = W / 2 - lw / 2;
+  toks.forEach((tk, i) => {
+    const active = karaoke && t >= c[i].start && (i === c.length - 1 || t < c[i + 1].start);
+    if (!boxed) { ctx.lineWidth = fs * 0.16; ctx.strokeStyle = "rgba(0,0,0,.92)"; ctx.strokeText(tk, x, y); }
+    ctx.fillStyle = active ? "#FFC861" : "#fff"; ctx.fillText(tk, x, y);
+    x += ctx.measureText(tk + " ").width;
+  });
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- timeline
+function drawTimeline() {
+  const dpr = window.devicePixelRatio || 1, W = Math.round(tlc.getBoundingClientRect().width * dpr), H = Math.round(112 * dpr);
+  if (tlc.width !== W) { tlc.width = W; tlc.height = H; }
+  const ctx = tlc.getContext("2d"); ctx.clearRect(0, 0, W, H);
+  const x = (t) => (t / tl.duration) * W;
+  ctx.fillStyle = "#3a2030"; ctx.fillRect(0, H * 0.12, W, H * 0.5);
+  ctx.fillStyle = "rgba(120,200,255,.85)";
+  for (const [s, e] of tl.keep) ctx.fillRect(x(s), H * 0.12, Math.max(1, x(e) - x(s)), H * 0.5);
+  ctx.fillStyle = "rgba(255,255,255,.35)";
+  for (const w of words) ctx.fillRect(x(w.start), H * 0.72, Math.max(1, x(w.end) - x(w.start) - dpr), H * 0.12);
+  ctx.fillStyle = "#9aa3c0"; ctx.font = `${11 * dpr}px "JetBrains Mono", monospace`;
+  for (let s = 0; s < tl.duration; s += 10) ctx.fillText(`${s}s`, x(s) + 3 * dpr, H - 4 * dpr);
+  ctx.fillStyle = "#fff"; ctx.fillRect(x(video.currentTime) - dpr, 0, 2 * dpr, H);
+}
+tlc.onclick = (e) => { const r = tlc.getBoundingClientRect(); const t = ((e.clientX - r.left) / r.width) * tl.duration; if (view === "edit" && !tl.kept(t)) { const n = tl.keep.find(([s]) => s > t); video.currentTime = n ? n[0] : t; } else video.currentTime = t; const o = tl.toOutput(video.currentTime); if (o !== null) out = o; };
+
+// ---------------------------------------------------------------- audio: voice + original music bed with ducking
+let audio = null;
+function ensureAudio() {
+  if (audio) return;
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const dest = ac.createMediaStreamDestination();
+  const voice = ac.createMediaElementSource(video); voice.connect(ac.destination); voice.connect(dest);
+  const musicGain = ac.createGain(); musicGain.gain.value = 0; musicGain.connect(ac.destination); musicGain.connect(dest);
+  const chords = [[261.63, 329.63, 392], [196, 246.94, 293.66], [220, 261.63, 329.63], [174.61, 220, 261.63]];
+  const voices = [0, 1, 2].map(() => { const o = ac.createOscillator(); o.type = "triangle"; const gn = ac.createGain(); gn.gain.value = 0.12; o.connect(gn).connect(musicGain); o.start(); return o; });
+  let k = 0; setInterval(() => { chords[k % 4].forEach((f, i) => voices[i].frequency.setTargetAtTime(f / 2, ac.currentTime, 0.08)); k++; }, 2400);
+  audio = { ac, dest, musicGain };
+}
+function musicLevel() {
+  if (!audio) return;
+  let target = 0;
+  if (tl.music && playing && view === "edit") {
+    const speaking = words.some((w) => video.currentTime >= w.start - 0.05 && video.currentTime < w.end + 0.1);
+    target = tl.music.volume * (tl.music.duck && speaking ? 0.35 : 1) * 1.6;
+  }
+  audio.musicGain.gain.setTargetAtTime(target, audio.ac.currentTime, 0.12);
+}
+
+// ---------------------------------------------------------------- export
+$("#edl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(tl.summary(), null, 1)], { type: "application/json" }));
+  a.download = "bakery-raw.edit.json"; a.click();
+};
+$("#render").onclick = async () => {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { $("#rhint").textContent = "This browser can't record video. Try Chrome, Edge or Firefox."; return; }
+  const btn = $("#render"); btn.disabled = true;
+  view = "edit"; syncView(); pause(); ensureAudio(); await audio.ac.resume();
+  const rc = document.createElement("canvas"); const stream = rc.captureStream(30);
+  audio.dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  const type = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : {});
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const prog = $("#prog"); prog.style.display = "block";
+  let raf; const loop = () => { draw(rc, true); prog.firstElementChild.style.width = (100 * out) / tl.outputSeconds + "%"; raf = requestAnimationFrame(loop); };
+  rec.onstop = () => {
+    cancelAnimationFrame(raf); onEnd = null;
+    const ext = (rec.mimeType || type).includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: rec.mimeType || "video/webm" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cutroom-edit.${ext}`; a.click();
+    btn.disabled = false; prog.style.display = "none"; $("#rhint").textContent = `Done: ${(blob.size / 1e6).toFixed(1)} MB ${ext.toUpperCase()}, ${tl.outputSeconds.toFixed(1)}s.`;
+  };
+  seekOut(0); await new Promise((r) => video.addEventListener("seeked", r, { once: true }));
+  onEnd = () => rec.state === "recording" && rec.stop();
+  rec.start(500); loop(); await play();
+};
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !["INPUT", "BUTTON"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); } });
+
+video.src = SAMPLE.video;
+video.addEventListener("loadeddata", () => draw(cv, false), { once: true });
+refresh();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

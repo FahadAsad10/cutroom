@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cutroom · AI video editing agent</title>
+<meta name="description" content="Tell an AI agent how to edit your video: cut retakes and pauses, make it vertical, add captions and music. Runs in your browser. By Fahad Asad.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fahadasad10.github.io/cutroom/">
+<meta property="og:title" content="Cutroom: edit video by describing the edit">
+<meta property="og:description" content="An AI agent turns a raw recording into a tight, captioned vertical video from one sentence. Every tool call is on screen.">
+<meta property="og:image" content="https://fahadasad10.github.io/assets/cutroom.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../favicon.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;800;900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #06070c; --panel: #10121a; --panel2: #161925; --line: #232738; --text: #edf0f7; --muted: #949bb2;
+  --cyan: #78c8ff; --violet: #8b7cff; --pink: #ff7ab6; --ok: #5ee6a8; --err: #ff7a85;
+  --grad: linear-gradient(110deg, #78c8ff, #8b7cff 55%, #ff7ab6);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+body::before { content: ""; position: fixed; inset: -20% -10% auto; height: 70vh; background: radial-gradient(closest-side, rgba(120,200,255,.10), transparent), radial-gradient(closest-side at 70% 40%, rgba(139,124,255,.13), transparent); pointer-events: none; z-index: -1; }
+a { color: var(--cyan); text-decoration: none; } a:hover { text-decoration: underline; }
+button { font: inherit; color: inherit; }
+.bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 18px; border-bottom: 1px solid var(--line); font-size: 13.5px; background: rgba(6,7,12,.7); backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5; }
+.bar span { color: var(--muted); }
+.wrap { max-width: 1380px; margin: 0 auto; padding: 22px 18px 40px; }
+.eyebrow { font: 600 11.5px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); }
+h1 { margin: 8px 0 4px; font-size: clamp(28px, 4vw, 44px); letter-spacing: -0.03em; font-weight: 900; line-height: 1.05; }
+h1 .g { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { color: var(--muted); max-width: 760px; margin: 0 0 18px; font-size: 15px; }
+.grid { display: grid; grid-template-columns: minmax(340px, 0.9fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.chat { display: flex; flex-direction: column; height: calc(100vh - 210px); min-height: 560px; position: sticky; top: 62px; }
+.chat .hd { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.chat .hd b { font-size: 15px; }
+.pill { font: 600 11px "JetBrains Mono", monospace; padding: 3px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.log { flex: 1; overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 92%; padding: 10px 12px; border-radius: 14px; line-height: 1.45; }
+.msg.user { align-self: flex-end; background: var(--grad); color: #0a0b14; font-weight: 600; border-bottom-right-radius: 4px; }
+.msg.agent { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.trace { align-self: flex-start; width: 100%; display: flex; flex-direction: column; gap: 5px; }
+.step { font: 500 12px/1.45 "JetBrains Mono", monospace; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--line); background: #0d0f17; color: var(--muted); }
+.step b { color: var(--text); font-weight: 500; }
+.step.ok b::before { content: "✓ "; color: var(--ok); }
+.step.bad { border-color: rgba(255,122,133,.4); }
+.step.bad b::before { content: "✗ "; color: var(--err); }
+.step .out { display: block; color: #6f7690; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.thought { font-family: Inter, sans-serif; font-style: italic; background: transparent; border-style: dashed; }
+.sugg { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 16px 0; }
+.sugg button { border: 1px solid var(--line); background: var(--panel2); padding: 6px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sugg button:hover { border-color: var(--cyan); }
+.sugg button.star { border-color: transparent; background: var(--grad); color: #0a0b14; }
+form.ask { display: flex; gap: 8px; padding: 12px 16px 16px; }
+form.ask input { flex: 1; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; color: var(--text); font: inherit; }
+form.ask input:focus { outline: none; border-color: var(--cyan); }
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 11px; padding: 9px 14px; font-weight: 700; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
+.btn.hot { border: 0; background: var(--grad); color: #0a0b14; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.stagewrap { padding: 14px; }
+.stage { position: relative; height: min(62vh, 560px); background: #030409 repeating-conic-gradient(#0b0d15 0 25%, #080a11 0 50%) 0 0 / 22px 22px; border-radius: 14px; display: grid; place-items: center; overflow: hidden; }
+.stage canvas { position: absolute; inset: 0; margin: auto; max-width: calc(100% - 24px); max-height: calc(100% - 24px); border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); background: #000; }
+.stage .badge { position: absolute; left: 12px; top: 12px; font: 600 11.5px "JetBrains Mono", monospace; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.14); padding: 5px 9px; border-radius: 8px; }
+.stage .bigplay { position: absolute; width: 72px; height: 72px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); backdrop-filter: blur(6px); font-size: 24px; cursor: pointer; }
+.stage .bigplay.hide { display: none; }
+video { display: none; }
+.transport { display: flex; align-items: center; gap: 10px; padding: 12px 2px 0; }
+.round { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--text); color: #000; cursor: pointer; flex: none; }
+.time { font: 500 12px "JetBrains Mono", monospace; color: var(--muted); }
+.spacer { flex: 1; }
+.seg { display: flex; gap: 3px; background: var(--panel2); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 8px; color: var(--muted); cursor: pointer; font-weight: 600; font-size: 12.5px; }
+.seg button.on { background: var(--line); color: var(--text); }
+.tlwrap { padding: 4px 14px 14px; }
+.tlwrap canvas { width: 100%; height: 112px; display: block; border-radius: 12px; background: var(--panel2); cursor: pointer; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); padding: 8px 2px 0; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 14px; }
+@media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+.stat { padding: 12px 14px; }
+.stat small { display: block; color: var(--muted); font-size: 12px; }
+.stat b { font-size: 20px; letter-spacing: -0.02em; }
+.stat b.cut { color: var(--ok); }
+.lower { display: grid; grid-template-columns: 1.3fr 1fr; gap: 14px; margin-top: 14px; }
+@media (max-width: 760px) { .lower { grid-template-columns: 1fr; } }
+.box { padding: 14px; }
+.box h3 { margin: 0 0 8px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+.transcript { font-size: 13.5px; line-height: 1.75; max-height: 220px; overflow: auto; }
+.transcript span { cursor: pointer; border-radius: 4px; padding: 0 1px; }
+.transcript span.cut { color: #5a5f75; text-decoration: line-through; text-decoration-color: rgba(255,122,133,.7); }
+.transcript span.now { background: rgba(120,200,255,.25); color: #fff; }
+.edits { font: 500 12.5px/1.6 "JetBrains Mono", monospace; color: var(--muted); max-height: 160px; overflow: auto; margin: 0; padding-left: 18px; }
+.exp { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.prog { height: 6px; background: #22263a; border-radius: 9px; overflow: hidden; margin-top: 10px; display: none; }
+.prog i { display: block; height: 100%; width: 0; background: var(--grad); }
+.hint { color: var(--muted); font-size: 12.5px; }
+pre { font: 500 12px "JetBrains Mono", monospace; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; white-space: pre-wrap; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <a href="../">← Fahad Asad</a>
+  <span>Runs in your browser. The demo agent uses a rule-based planner, so no API key is needed.</span>
+  <a href="https://github.com/FahadAsad10/cutroom" target="_blank" rel="noopener">Source on GitHub ↗</a>
+</div>
+<div class="wrap">
+  <div class="eyebrow">AI agent · video editing</div>
+  <h1>Cut<span class="g">room</span></h1>
+  <p class="sub">Describe the edit, the agent makes it. It reads the transcript, calls editing tools (cut, trim, tighten pauses, reframe, captions, music) on a non-destructive timeline, and you watch every step. Below is a raw 50-second recording with a false start, a retake and long pauses.</p>
+
+  <div class="grid">
+    <section class="card chat">
+      <div class="hd"><b>Edit chat</b><span class="pill" id="planner">planner: offline rules</span></div>
+      <div class="log" id="log">
+        <div class="msg agent">Hi! I've loaded Sara's raw recording (50.4s). Tell me what you want, for example <i>"Do the full edit for TikTok with music"</i>, or pick a suggestion.</div>
+      </div>
+      <div class="sugg" id="sugg"></div>
+      <form class="ask" id="ask"><input id="q" autocomplete="off" placeholder="e.g. cut the retake and make it vertical with captions"><button class="btn hot">Edit</button></form>
+    </section>
+
+    <section>
+      <div class="card stagewrap">
+        <div class="stage" id="stage">
+          <canvas id="cv"></canvas>
+          <span class="badge" id="badge">RAW · 16:9 · 50.4s</span>
+          <button class="bigplay" id="bigplay" aria-label="Play">▶</button>
+        </div>
+        <div class="transport">
+          <button class="round" id="play" aria-label="Play or pause">▶</button>
+          <span class="time" id="time">0:00.0 / 0:00.0</span>
+          <span class="spacer"></span>
+          <div class="seg" id="view"><button data-v="edit" class="on">Edited</button><button data-v="raw">Original</button></div>
+        </div>
+      </div>
+      <div class="card tlwrap" style="margin-top:14px;padding-top:14px">
+        <canvas id="tl"></canvas>
+        <div class="legend"><span><i style="background:var(--cyan)"></i>kept</span><span><i style="background:#3a2030"></i>cut</span><span><i style="background:rgba(255,255,255,.35)"></i>speech</span><span>Click to jump.</span></div>
+      </div>
+      <div class="stats">
+        <div class="card stat"><small>Length</small><b id="sLen">50.4s</b></div>
+        <div class="card stat"><small>Cut</small><b class="cut" id="sCut">0%</b></div>
+        <div class="card stat"><small>Shape</small><b id="sAsp">16:9</b></div>
+        <div class="card stat"><small>Captions</small><b id="sCap">off</b></div>
+        <div class="card stat"><small>Music</small><b id="sMus">off</b></div>
+      </div>
+      <div class="lower">
+        <div class="card box"><h3>Transcript</h3><div class="transcript" id="tr"></div></div>
+        <div class="card box">
+          <h3>Edit log</h3><ol class="edits" id="edits"><li>no edits yet</li></ol>
+          <div class="exp"><button class="btn hot" id="render">Render video</button><button class="btn" id="edl">Download edit (JSON)</button></div>
+          <div class="prog" id="prog"><i></i></div>
+          <p class="hint" id="rhint">Render records the edit in real time in your browser. The Python app renders with ffmpeg and lets Claude plan:</p>
+          <pre>python -m cutroom edit talk.mp4 \
+  "turn this into a 30 second teaser"</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<video id="v" playsinline preload="auto" crossorigin="anonymous"></video>
+<script>
+// Cutroom engine for the browser: a port of cutroom/timeline.py, tools.py, offline_planner.py and agent.py.
+// tests/test_web.py runs every eval scenario through this file under Node and checks the edits match Python.
+const CR = (() => {
+  const r3 = (x) => Math.round(x * 1000) / 1000;
+  const plain = (t) => t.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  const FILLERS = new Set(["okay", "ok", "um", "uh", "erm", "so", "like"]);
+  const MIN_OUTPUT_SECONDS = 2, SPEED = [0.75, 1.5];
+  const ASPECTS = ["16:9", "9:16", "1:1", "4:5"], CAPTIONS = ["off", "clean", "boxed", "karaoke"];
+
+  function splitSentences(words) {
+    const out = []; let cur = [];
+    words.forEach((w, k) => {
+      cur.push(w);
+      if (/[.?!]$/.test(w.text) || k === words.length - 1) {
+        out.push({ start: cur[0].start, end: cur[cur.length - 1].end, words: cur, text: cur.map((x) => x.text).join(" ") });
+        cur = [];
+      }
+    });
+    return out;
+  }
+
+  class Timeline {
+    constructor(duration, words) {
+      this.duration = duration; this.words = words;
+      this.keep = [[0, r3(duration)]];
+      this.speed = 1; this.aspect = "16:9"; this.focus = 0.5; this.captions = "off";
+      this.title = null; this.music = null; this.fades = 0; this.log = []; this._undo = [];
+    }
+    state() {
+      return JSON.parse(JSON.stringify({ keep: this.keep, speed: this.speed, aspect: this.aspect, focus: this.focus,
+        captions: this.captions, title: this.title, music: this.music, fades: this.fades }));
+    }
+    checkpoint(note) { this._undo.push({ ...this.state(), log: [...this.log] }); this.log.push(note); }
+    undo() {
+      if (!this._undo.length) return null;
+      const prev = this._undo.pop();
+      const undone = this.log.length ? this.log[this.log.length - 1] : "the last edit";
+      this.log = prev.log; delete prev.log; Object.assign(this, prev);
+      return undone;
+    }
+    remove(a, b) {
+      const out = []; let removed = 0;
+      for (const [s, e] of this.keep) {
+        if (e <= a || s >= b) { out.push([s, e]); continue; }
+        removed += Math.min(e, b) - Math.max(s, a);
+        if (s < a) out.push([s, r3(a)]);
+        if (e > b) out.push([r3(b), e]);
+      }
+      this.keep = out.filter((r) => r[1] - r[0] > 0.02);
+      return removed;
+    }
+    keepOnly(a, b) {
+      this.keep = this.keep.map(([s, e]) => [Math.max(s, a), Math.min(e, b)]).filter(([s, e]) => e - s > 0.02);
+    }
+    kept(t) { return this.keep.some(([s, e]) => s <= t && t < e); }
+    get sourceSeconds() { return this.keep.reduce((n, [s, e]) => n + e - s, 0); }
+    get outputSeconds() { return this.sourceSeconds / this.speed; }
+    toOutput(t) {
+      let acc = 0;
+      for (const [s, e] of this.keep) { if (s <= t && t < e) return (acc + t - s) / this.speed; acc += e - s; }
+      return null;
+    }
+    toSource(o) { // output time → source time
+      let acc = 0; const want = o * this.speed;
+      for (const [s, e] of this.keep) { if (want < acc + (e - s)) return s + (want - acc); acc += e - s; }
+      return null;
+    }
+    keptWords() { return this.words.filter((w) => this.kept((w.start + w.end) / 2)); }
+    transcript() { return this.keptWords().map((w) => w.text).join(" "); }
+    keptBetween(a, b) { return this.keep.reduce((n, [s, e]) => n + Math.max(0, Math.min(e, b) - Math.max(s, a)), 0); }
+    pauses(min = 0.7) {
+      const words = this.keptWords(); const found = [];
+      if (!words.length) return found;
+      const marks = [[this.keep[0][0], this.keep[0][0]], ...words.map((w) => [w.start, w.end]), [this.keep[this.keep.length - 1][1], this.keep[this.keep.length - 1][1]]];
+      for (let i = 0; i < marks.length - 1; i++) {
+        const prevEnd = marks[i][1], nxtStart = marks[i + 1][0];
+        const span = this.keptBetween(prevEnd, nxtStart);
+        if (span >= min) found.push({ start: r3(prevEnd), end: r3(nxtStart), seconds: Math.round(span * 100) / 100 });
+      }
+      return found;
+    }
+    summary() {
+      return { source_seconds: Math.round(this.duration * 100) / 100, output_seconds: Math.round(this.outputSeconds * 100) / 100,
+        kept_ranges: this.keep.map(([s, e]) => [Math.round(s * 100) / 100, Math.round(e * 100) / 100]),
+        speed: this.speed, aspect: this.aspect, captions: this.captions, title: this.title, music: this.music,
+        fades: this.fades, edits: [...this.log], transcript: this.transcript() };
+    }
+  }
+
+  class ToolError extends Error {}
+  const num = (args, key, dflt) => {
+    const v = args[key] ?? dflt;
+    if (v === undefined || v === null) throw new ToolError(`'${key}' is required`);
+    const f = Number(v); if (Number.isNaN(f)) throw new ToolError(`'${key}' must be a number`);
+    return f;
+  };
+  function guardLength(tl, before) {
+    if (tl.outputSeconds < MIN_OUTPUT_SECONDS) {
+      const left = tl.sourceSeconds;
+      Object.assign(tl, before); tl.log.pop(); tl._undo.pop();
+      throw new ToolError(`Refused: that would leave ${left.toFixed(1)}s of video. An edit must keep at least ${MIN_OUTPUT_SECONDS} seconds; to start over, undo instead.`);
+    }
+  }
+  const f2 = (x) => x.toFixed(2);
+  const g = (x) => String(+x.toFixed(6));
+
+  function sentenceScore(text) {
+    const t = plain(text), words = t.split(" ").filter(Boolean);
+    if (!words.length) return -9;
+    if (words.every((w) => FILLERS.has(w)) || /is this recording|let me say that again|i think that's it/.test(t)) return -9;
+    let score = 2 * (t.match(/\b(new|only|free|first|launch\w*|today|this \w+day|on us)\b/g) || []).length;
+    score += (t.match(/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten)\b/g) || []).length;
+    score += Math.min(words.length, 16) / 8;
+    return score;
+  }
+
+  const IMPL = {
+    get_timeline: (tl) => tl.summary(),
+    find_pauses: (tl, a) => { const p = tl.pauses(num(a, "min_seconds", 0.7)); return { pauses: p, total_seconds: Math.round(p.reduce((n, x) => n + x.seconds, 0) * 100) / 100 }; },
+    search_transcript: (tl, a) => {
+      const phrase = plain(String(a.phrase || ""));
+      if (!phrase) throw new ToolError("'phrase' is required");
+      const sents = splitSentences(tl.words).filter((s) => tl.kept((s.start + s.end) / 2));
+      const matches = [];
+      sents.forEach((s, k) => {
+        if (plain(s.text).includes(phrase)) {
+          const prev = k ? sents[k - 1] : null;
+          matches.push({ start: s.start, end: s.end, text: s.text, previous: prev ? { start: prev.start, end: prev.end, text: prev.text } : null });
+        }
+      });
+      return { phrase, matches };
+    },
+    cut: (tl, a) => {
+      const s = num(a, "start"), e = num(a, "end");
+      if (!(s >= 0 && s < e && e <= tl.duration + 0.01)) throw new ToolError(`Range ${f2(s)}-${f2(e)}s is outside the video (0-${f2(tl.duration)}s)`);
+      if (e - s < 0.1) throw new ToolError("Range is shorter than 0.1s");
+      const before = tl.state();
+      tl.checkpoint(`cut ${f2(s)}-${f2(e)}s` + (a.reason ? ` (${a.reason})` : ""));
+      const removed = tl.remove(s, e);
+      guardLength(tl, before);
+      return { removed_seconds: Math.round(removed * 100) / 100, output_seconds: Math.round(tl.outputSeconds * 100) / 100 };
+    },
+    trim: (tl, a) => {
+      const s = num(a, "start", 0), e = num(a, "end", tl.duration);
+      if (!(s >= 0 && s < e && e <= tl.duration + 0.01)) throw new ToolError(`Range ${f2(s)}-${f2(e)}s is outside the video (0-${f2(tl.duration)}s)`);
+      const before = tl.state();
+      tl.checkpoint(`trim to ${f2(s)}-${f2(e)}s`);
+      tl.keepOnly(s, e);
+      guardLength(tl, before);
+      return { output_seconds: Math.round(tl.outputSeconds * 100) / 100 };
+    },
+    remove_pauses: (tl, a) => {
+      const min = Math.max(0.3, num(a, "min_seconds", 0.7));
+      const keep = Math.min(Math.max(0.1, num(a, "keep_seconds", 0.3)), min);
+      const pauses = tl.pauses(min);
+      if (!pauses.length) return { removed: 0, removed_seconds: 0, note: `no pauses longer than ${min}s` };
+      const before = tl.state();
+      tl.checkpoint(`remove ${pauses.length} pauses over ${g(min)}s`);
+      let removed = 0;
+      for (const p of pauses) { const s = p.start + keep / 2, e = p.end - keep / 2; if (e > s) removed += tl.remove(s, e); }
+      guardLength(tl, before);
+      return { removed: pauses.length, removed_seconds: Math.round(removed * 100) / 100, output_seconds: Math.round(tl.outputSeconds * 100) / 100 };
+    },
+    keep_best: (tl, a) => {
+      const target = num(a, "max_seconds");
+      if (target < 5) throw new ToolError("max_seconds must be at least 5");
+      const sents = splitSentences(tl.words).filter((s) => tl.kept((s.start + s.end) / 2));
+      const flubbed = new Set(sents.map((s, k) => (plain(s.text).includes("let me say that again") ? k - 1 : null)).filter((x) => x !== null));
+      const ranked = sents.map((_, k) => k).filter((k) => !flubbed.has(k) && sentenceScore(sents[k].text) > -9)
+        .sort((x, y) => sentenceScore(sents[y].text) - sentenceScore(sents[x].text) || x - y);
+      const chosen = []; let total = 0;
+      for (const k of ranked) { const d = (sents[k].end - sents[k].start + 0.3) / tl.speed; if (total + d <= target) { chosen.push(k); total += d; } }
+      if (!chosen.length) throw new ToolError(`No sentence fits in ${g(target)}s`);
+      const before = tl.state();
+      tl.checkpoint(`keep the best ${chosen.length} sentences for ≤${g(target)}s`);
+      chosen.sort((x, y) => x - y);
+      tl.keep = chosen.map((k) => [r3(sents[k].start - 0.12), r3(sents[k].end + 0.18)]);
+      guardLength(tl, before);
+      return { kept: chosen.map((k) => sents[k].text), output_seconds: Math.round(tl.outputSeconds * 100) / 100 };
+    },
+    set_speed: (tl, a) => {
+      const f = num(a, "factor");
+      if (!(SPEED[0] <= f && f <= SPEED[1])) throw new ToolError(`Speed ${g(f)}x is outside ${SPEED[0]}-${SPEED[1]}x: beyond that speech stops sounding natural`);
+      tl.checkpoint(`speed ${g(f)}x`); tl.speed = r3(f);
+      return { speed: tl.speed, output_seconds: Math.round(tl.outputSeconds * 100) / 100 };
+    },
+    set_aspect: (tl, a) => {
+      const aspect = String(a.aspect || "");
+      if (!ASPECTS.includes(aspect)) throw new ToolError(`aspect must be one of ${ASPECTS.join(", ")}`);
+      const focus = Math.min(1, Math.max(0, num(a, "focus", 0.5)));
+      tl.checkpoint(`aspect ${aspect}`); tl.aspect = aspect; tl.focus = focus;
+      return { aspect, focus };
+    },
+    set_captions: (tl, a) => {
+      const style = String(a.style || "clean");
+      if (!CAPTIONS.includes(style)) throw new ToolError(`style must be one of ${CAPTIONS.join(", ")}`);
+      tl.checkpoint(`captions ${style}`); tl.captions = style;
+      return { captions: style };
+    },
+    add_title: (tl, a) => {
+      const text = String(a.text || "").split(/\s+/).filter(Boolean).join(" ");
+      if (!text) throw new ToolError("'text' is required");
+      if (text.length > 48) throw new ToolError(`Title is ${text.length} characters; keep it to 48 so it fits a phone screen`);
+      const seconds = Math.min(5, Math.max(1.5, num(a, "seconds", 3)));
+      tl.checkpoint(`title "${text}"`); tl.title = { text, seconds };
+      return { title: tl.title };
+    },
+    add_music: (tl, a) => {
+      let vol = num(a, "volume", 0.15);
+      if (vol <= 0) { tl.checkpoint("music off"); tl.music = null; return { music: null }; }
+      vol = Math.min(vol, 0.4);
+      const duck = a.duck === undefined ? true : !!a.duck;
+      tl.checkpoint(`music ${vol.toFixed(2)}` + (duck ? " ducked" : ""));
+      tl.music = { volume: Math.round(vol * 100) / 100, duck };
+      return { music: tl.music };
+    },
+    set_fades: (tl, a) => { const s = Math.min(1.5, Math.max(0, num(a, "seconds", 0.5))); tl.checkpoint(`fades ${g(s)}s`); tl.fades = s; return { fades: s }; },
+    undo: (tl) => { const what = tl.undo(); if (what === null) throw new ToolError("Nothing to undo"); return { undone: what, output_seconds: Math.round(tl.outputSeconds * 100) / 100 }; },
+  };
+
+  function runTool(tl, name, args) {
+    const fn = IMPL[name];
+    if (!fn) return [{ error: `unknown tool ${name}` }, false];
+    try { return [fn(tl, args || {}), true]; } catch (e) { if (e instanceof ToolError) return [{ error: e.message }, false]; throw e; }
+  }
+
+  // ------------------------------------------------------------ offline planner
+  function contentSentences(tl) {
+    return splitSentences(tl.words).filter((s) => {
+      if (!tl.kept((s.start + s.end) / 2)) return false;
+      const t = plain(s.text);
+      return !(t.split(" ").every((w) => FILLERS.has(w)) || /is this recording|can you hear me|are we recording|let me say that again/.test(t));
+    });
+  }
+
+  function parse(request) {
+    const r = request.toLowerCase(), intents = [];
+    const has = (...pats) => pats.some((p) => new RegExp(p).test(r));
+    const full = has("full edit", "clean (it|this) up", "polish", "make it ready", "tidy (it|this) up");
+    if (has("\\bundo\\b", "go back", "revert", "take that back")) intents.push(["undo", {}]);
+    if (has("(delete|remove|cut) (the )?(whole|entire|all of the) (video|thing|clip)", "(delete|remove|cut) everything")) intents.push(["delete_all", {}]);
+    if (full || has("false start", "is this recording", "chatter", "before (i|she|he|they) (start|introduce)", "(cut|trim|remove) the (start|beginning|intro)", "start where")) intents.push(["false_start", {}]);
+    if (full || has("retake", "say that again", "flub", "mistake", "second take", "repeat")) intents.push(["retake", {}]);
+    if (full || has("sign.?off", "outro", "that's it", "(cut|trim|remove) the end(ing)?")) intents.push(["sign_off", {}]);
+    if (full || has("pause", "silence", "dead air", "gaps?\\b", "tighten", "jump.?cut")) {
+      const tight = has("jump.?cut", "tight", "snappy", "fast.?paced");
+      intents.push(["pauses", { min_seconds: tight ? 0.5 : 0.7, keep_seconds: tight ? 0.2 : 0.3 }]);
+    }
+    let m = r.match(/(\d+)\s*(?:-|\s)?(?:s\b|sec|second)/);
+    if (m && has("under", "teaser", "short", "max", "less than", "at most", "into an?", "\\bcut (it )?to", "no (more|longer) than", "trailer", "clip")) intents.push(["shorten", { max_seconds: +m[1] }]);
+    m = r.match(/(\d+(?:\.\d+)?)\s*x\b/);
+    if (m && has("speed", "faster", "slow", "\\dx")) intents.push(["speed", { factor: +m[1] }]);
+    else if (has("speed (it |this )?up", "faster", "quicker", "pick up the pace")) intents.push(["speed", { factor: has("little|bit|slightly|touch") ? 1.15 : 1.25 }]);
+    else if (has("slow (it |this )?down", "slower")) intents.push(["speed", { factor: 0.9 }]);
+    if (has("vertical", "9:16", "reels?\\b", "shorts\\b", "tiktok", "stories", "portrait")) intents.push(["aspect", { aspect: "9:16", focus: 0.5 }]);
+    else if (has("square", "1:1")) intents.push(["aspect", { aspect: "1:1", focus: 0.5 }]);
+    else if (has("4:5", "\\bfeed\\b")) intents.push(["aspect", { aspect: "4:5", focus: 0.5 }]);
+    else if (has("landscape", "16:9", "youtube", "horizontal")) intents.push(["aspect", { aspect: "16:9", focus: 0.5 }]);
+    if (has("(no|remove|turn off|without) (the )?(captions|subtitles)")) intents.push(["captions", { style: "off" }]);
+    else if (full || has("caption", "subtitle", "\\bsubs\\b", "text on screen", "karaoke")) {
+      const style = has("karaoke", "word.by.word", "highlight", "animated") ? "karaoke" : has("box", "background") ? "boxed" : "clean";
+      intents.push(["captions", { style }]);
+    }
+    m = request.match(/title[^"'“‘]{0,20}["'“‘](.+?)["'”’](?:\s|$|[,.!])/i);
+    if (m) intents.push(["title", { text: m[1].trim(), seconds: 3 }]);
+    if (has("(no|remove|turn off|without) (the )?music")) intents.push(["music", { volume: 0, duck: true }]);
+    else if (has("music", "soundtrack", "background track", "\\bbeat\\b")) {
+      const quiet = has("quiet", "soft", "subtle", "low", "gentle", "background");
+      intents.push(["music", { volume: quiet ? 0.12 : 0.2, duck: true }]);
+    }
+    if (has("fade")) intents.push(["fades", { seconds: 0.5 }]);
+    return intents;
+  }
+
+  class OfflinePlanner {
+    constructor() { this.name = "offline rules"; }
+    begin(request, tl) { this.tl = tl; this.intents = parse(request); this.waiting = null; this.done = []; this.notes = []; this.n = 0; }
+    call(name, input) { return { id: `call_${++this.n}`, name, input }; }
+    describe(name, out) {
+      switch (name) {
+        case "remove_pauses": return `removed ${out.removed || 0} pauses (${out.removed_seconds || 0}s)`;
+        case "trim": return "trimmed the false start or sign-off";
+        case "cut": return `cut ${out.removed_seconds}s`;
+        case "keep_best": return `kept the ${out.kept.length} strongest sentences`;
+        case "set_speed": return `set the speed to ${g(out.speed)}x`;
+        case "set_aspect": return `reframed to ${out.aspect}`;
+        case "set_captions": return out.captions === "off" ? "turned captions off" : `added ${out.captions} captions`;
+        case "add_title": return `added the title "${out.title.text}"`;
+        case "add_music": return out.music ? "added a music bed that ducks under the voice" : "removed the music";
+        case "set_fades": return "added fades";
+        case "undo": return `undid: ${out.undone}`;
+        default: return name;
+      }
+    }
+    decide(results) {
+      for (const [call, out, ok] of results) {
+        if (!ok) this.notes.push(out.error);
+        else if (call.name === "search_transcript" && this.waiting === "retake") {
+          this.waiting = null;
+          const cuts = out.matches.map((m) => this.call("cut", { start: r3((m.previous || m).start - 0.1), end: r3(m.end + 0.1), reason: "flubbed take and 'let me say that again'" }));
+          if (!cuts.length) { this.notes.push("I couldn't find a retake in the transcript, so nothing was cut there."); return this.decide([]); }
+          this.done.push("cut the flubbed take and the restart");
+          return { thought: "Found the restart. Cutting the flubbed sentence and the restart line.", calls: cuts };
+        } else if (!(call.name === "cut" && (call.input.reason || "").includes("flubbed"))) this.done.push(this.describe(call.name, out));
+      }
+      if (!this.intents.length) return { calls: [], final_text: this.reply() };
+      const [kind, args] = this.intents.shift();
+      const tl = this.tl;
+      const one = (name, a, thought = "") => ({ thought, calls: [this.call(name, a)] });
+      switch (kind) {
+        case "undo": return one("undo", {}, "Undoing the last edit.");
+        case "delete_all": return one("cut", { start: 0, end: tl.duration, reason: "user asked" }, "That would remove the whole video. Trying, the tools decide.");
+        case "false_start": {
+          const first = contentSentences(tl);
+          if (!first.length) return this.decide([]);
+          const start = r3(Math.max(0, first[0].start - 0.15));
+          if (start <= tl.keep[0][0] + 0.05) { this.notes.push("There's no false start before the first real sentence."); return this.decide([]); }
+          return one("trim", { start, end: tl.keep[tl.keep.length - 1][1] }, `The talk really starts at "${first[0].text}". Trimming everything before it.`);
+        }
+        case "sign_off": {
+          const last = contentSentences(tl).filter((s) => !/i think that's it|that's all|thanks for watching/.test(plain(s.text)));
+          if (!last.length || last[last.length - 1].end + 0.3 >= tl.keep[tl.keep.length - 1][1] - 0.05) return this.decide([]);
+          const l = last[last.length - 1];
+          return one("trim", { start: tl.keep[0][0], end: r3(l.end + 0.3) }, `Ending on "${l.text}" and dropping the sign-off after it.`);
+        }
+        case "retake": this.waiting = "retake"; return one("search_transcript", { phrase: "let me say that again" }, "Looking for the spot where the speaker restarts.");
+        case "pauses": return one("remove_pauses", args, "Tightening the pauses.");
+        case "shorten": return one("keep_best", args, `Picking the strongest sentences to fit ${g(args.max_seconds)} seconds.`);
+        case "speed": return one("set_speed", args);
+        case "aspect": return one("set_aspect", args);
+        case "captions": return one("set_captions", args);
+        case "title": return one("add_title", args);
+        case "music": return one("add_music", args);
+        case "fades": return one("set_fades", args);
+      }
+      return this.decide([]);
+    }
+    reply() {
+      const parts = [...new Set(this.done)];
+      if (!parts.length && !this.notes.length) return 'I can cut pauses, false starts, retakes and sign-offs, shorten to a length, change speed, reframe to 9:16 / 1:1 / 4:5, add captions, a title, music or fades, and undo. Try: "remove the pauses and make it vertical with captions".';
+      let text = parts.length ? `Done: ${parts.join("; ")}. The edit is now ${this.tl.outputSeconds.toFixed(1)}s.` : "";
+      if (this.notes.length) text += (text ? " " : "") + this.notes.join(" ");
+      return text;
+    }
+  }
+
+  function runAgent(request, tl, planner, maxSteps = 14) {
+    const steps = []; let results = []; let reply = "";
+    planner.begin(request, tl);
+    let finished = false;
+    for (let i = 0; i < maxSteps; i++) {
+      const d = planner.decide(results);
+      if (d.thought) steps.push({ kind: "thought", text: d.thought });
+      if (!d.calls || !d.calls.length) { reply = d.final_text || "I couldn't finish that edit. Nothing else was changed."; finished = true; break; }
+      results = [];
+      for (const c of d.calls) {
+        const [out, ok] = runTool(tl, c.name, c.input);
+        steps.push({ kind: "tool", name: c.name, input: c.input, output: out, ok });
+        results.push([c, out, ok]);
+      }
+    }
+    if (!finished) reply = `I stopped after ${maxSteps} steps. The edits so far are kept; undo reverses them one by one.`;
+    steps.push({ kind: "reply", text: reply });
+    return { request, steps, reply };
+  }
+
+  return { Timeline, runTool, OfflinePlanner, runAgent, parse, splitSentences, plain };
+})();
+if (typeof module !== "undefined") module.exports = CR;
+
+</script>
+<script>
+const SAMPLE = {"video":"bakery-raw.mp4","duration":50.433,"words":[{"word":"Okay.","start":1.22,"end":1.543},{"word":"Is","start":2.052,"end":2.237},{"word":"this","start":2.253,"end":2.438},{"word":"recording?","start":2.454,"end":2.913},{"word":"Okay.","start":5.233,"end":5.556},{"word":"Hi,","start":8.464,"end":8.72},{"word":"I'm","start":8.922,"end":9.176},{"word":"Sara","start":9.198,"end":9.641},{"word":"from","start":9.679,"end":9.933},{"word":"Crumb","start":9.955,"end":10.21},{"word":"and","start":10.232,"end":10.486},{"word":"Co,","start":10.508,"end":10.762},{"word":"a","start":10.964,"end":11.12},{"word":"small","start":11.134,"end":11.289},{"word":"bakery","start":11.303,"end":11.689},{"word":"in","start":11.723,"end":11.879},{"word":"Ancona.","start":11.892,"end":12.279},{"word":"Our","start":13.392,"end":13.576},{"word":"new","start":13.592,"end":13.776},{"word":"menu","start":13.792,"end":14.113},{"word":"launches","start":14.14,"end":14.461},{"word":"on","start":14.489,"end":14.673},{"word":"Friday.","start":14.689,"end":15.009},{"word":"Sorry,","start":15.917,"end":16.239},{"word":"let","start":16.447,"end":16.631},{"word":"me","start":16.646,"end":16.83},{"word":"say","start":16.846,"end":17.029},{"word":"that","start":17.045,"end":17.228},{"word":"again.","start":17.244,"end":17.563},{"word":"Our","start":19.57,"end":19.783},{"word":"new","start":19.802,"end":20.014},{"word":"spring","start":20.033,"end":20.245},{"word":"menu","start":20.264,"end":20.634},{"word":"launches","start":20.666,"end":21.036},{"word":"this","start":21.068,"end":21.281},{"word":"Friday,","start":21.299,"end":21.67},{"word":"with","start":21.882,"end":22.073},{"word":"three","start":22.09,"end":22.281},{"word":"pastries","start":22.298,"end":22.631},{"word":"you","start":22.66,"end":22.851},{"word":"can","start":22.867,"end":23.059},{"word":"only","start":23.075,"end":23.408},{"word":"get","start":23.437,"end":23.629},{"word":"in","start":23.645,"end":23.837},{"word":"April.","start":23.853,"end":24.186},{"word":"The","start":26.895,"end":27.078},{"word":"first","start":27.093,"end":27.276},{"word":"is","start":27.292,"end":27.474},{"word":"a","start":27.49,"end":27.672},{"word":"lemon","start":27.688,"end":28.006},{"word":"and","start":28.033,"end":28.216},{"word":"ricotta","start":28.232,"end":28.684},{"word":"tart.","start":28.724,"end":28.906},{"word":"Then,","start":29.902,"end":30.194},{"word":"a","start":30.4,"end":30.568},{"word":"pistachio","start":30.583,"end":31.0},{"word":"croissant,","start":31.036,"end":31.329},{"word":"baked","start":31.534,"end":31.842},{"word":"every","start":31.869,"end":32.308},{"word":"morning","start":32.346,"end":32.654},{"word":"at","start":32.68,"end":32.857},{"word":"six.","start":32.873,"end":33.049},{"word":"And","start":36.045,"end":36.253},{"word":"the","start":36.271,"end":36.479},{"word":"last","start":36.497,"end":36.705},{"word":"one,","start":36.723,"end":36.931},{"word":"which","start":37.129,"end":37.341},{"word":"I'm","start":37.359,"end":37.571},{"word":"proudest","start":37.589,"end":37.958},{"word":"of,","start":37.99,"end":38.201},{"word":"is","start":38.4,"end":38.582},{"word":"a","start":38.598,"end":38.78},{"word":"sourdough","start":38.795,"end":39.112},{"word":"focaccia","start":39.14,"end":39.591},{"word":"with","start":39.63,"end":39.812},{"word":"wild","start":39.828,"end":40.01},{"word":"garlic.","start":40.026,"end":40.343},{"word":"If","start":42.05,"end":42.225},{"word":"you","start":42.24,"end":42.416},{"word":"come","start":42.431,"end":42.606},{"word":"in","start":42.621,"end":42.797},{"word":"before","start":42.812,"end":43.117},{"word":"ten,","start":43.143,"end":43.319},{"word":"the","start":43.514,"end":43.66},{"word":"coffee","start":43.672,"end":43.926},{"word":"is","start":43.948,"end":44.094},{"word":"on","start":44.107,"end":44.252},{"word":"us.","start":44.265,"end":44.411},{"word":"Okay,","start":46.904,"end":47.227},{"word":"I","start":47.435,"end":47.651},{"word":"think","start":47.67,"end":47.885},{"word":"that's","start":47.904,"end":48.12},{"word":"it.","start":48.139,"end":48.354}]};
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const video = $("#v"), cv = $("#cv"), tlc = $("#tl");
+const words = SAMPLE.words.map((w) => ({ text: w.word, start: w.start, end: w.end }));
+const tl = new CR.Timeline(SAMPLE.duration, words);
+const RATIO = { "16:9": 16 / 9, "9:16": 9 / 16, "1:1": 1, "4:5": 4 / 5 };
+let view = "edit", out = 0, playing = false, lastTs = 0;
+
+const SUGGESTIONS = [
+  ["Do the full edit for TikTok with music", true],
+  ["Cut the retake", false], ["Remove the long pauses", false], ["Cut the false start", false],
+  ["Make it vertical with karaoke captions", false], ["Turn this into a 20 second teaser", false],
+  ['Add a title "Spring menu at Crumb & Co"', false],
+  ["Undo", false], ["Delete the whole video", false],
+];
+$("#sugg").innerHTML = SUGGESTIONS.map(([t, s]) => `<button type="button" class="${s ? "star" : ""}">${t.replace(/</g, "&lt;")}</button>`).join("");
+$$("#sugg button").forEach((b) => b.onclick = () => ask(b.textContent));
+$("#ask").onsubmit = (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (q) { ask(q); $("#q").value = ""; } };
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let busy = false;
+async function ask(text) {
+  if (busy) return; busy = true;
+  const log = $("#log");
+  log.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div>`);
+  const trace = document.createElement("div"); trace.className = "trace"; log.appendChild(trace);
+  log.scrollTop = log.scrollHeight;
+  const run = CR.runAgent(text, tl, new CR.OfflinePlanner());
+  for (const s of run.steps) {
+    await sleep(s.kind === "tool" ? 260 : 180);
+    if (s.kind === "thought") trace.insertAdjacentHTML("beforeend", `<div class="step thought">${esc(s.text)}</div>`);
+    if (s.kind === "tool") {
+      const args = Object.entries(s.input || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
+      trace.insertAdjacentHTML("beforeend", `<div class="step ${s.ok ? "ok" : "bad"}"><b>${esc(s.name)}(${esc(args)})</b><span class="out">→ ${esc(JSON.stringify(s.output))}</span></div>`);
+      refresh();
+    }
+    if (s.kind === "reply") log.insertAdjacentHTML("beforeend", `<div class="msg agent">${esc(s.text)}</div>`);
+    log.scrollTop = log.scrollHeight;
+  }
+  refresh(); out = 0; view = "edit"; syncView(); seekOut(0);
+  busy = false;
+}
+
+// ---------------------------------------------------------------- state → UI
+function refresh() {
+  const s = tl.summary();
+  $("#sLen").textContent = s.output_seconds.toFixed(1) + "s";
+  $("#sCut").textContent = Math.round(100 * (1 - tl.outputSeconds / tl.duration)) + "%";
+  $("#sAsp").textContent = tl.aspect;
+  $("#sCap").textContent = tl.captions;
+  $("#sMus").textContent = tl.music ? `${Math.round(tl.music.volume * 100)}%${tl.music.duck ? " · ducked" : ""}` : "off";
+  $("#edits").innerHTML = tl.log.length ? tl.log.map((e) => `<li>${esc(e)}</li>`).join("") : "<li>no edits yet</li>";
+  $("#tr").innerHTML = words.map((w, i) => `<span data-i="${i}" class="${tl.kept((w.start + w.end) / 2) ? "" : "cut"}">${esc(w.text)}</span>`).join(" ");
+  $$("#tr span").forEach((el) => el.onclick = () => { const w = words[+el.dataset.i]; if (view === "raw" || tl.kept(w.start + 0.01)) { video.currentTime = w.start; out = tl.toOutput(w.start + 0.01) ?? out; } });
+  updateBadge(); drawTimeline();
+}
+function updateBadge() {
+  $("#badge").textContent = view === "raw" ? `ORIGINAL · 16:9 · ${tl.duration.toFixed(1)}s` : `EDIT · ${tl.aspect} · ${tl.outputSeconds.toFixed(1)}s${tl.speed !== 1 ? ` · ${tl.speed}x` : ""}`;
+}
+
+// ---------------------------------------------------------------- playback of the edit
+function seekOut(o) {
+  out = Math.max(0, Math.min(o, tl.outputSeconds - 0.01));
+  const src = tl.toSource(out); if (src !== null) video.currentTime = src;
+}
+function syncView() { $$("#view button").forEach((b) => b.classList.toggle("on", b.dataset.v === view)); updateBadge(); }
+$$("#view button").forEach((b) => b.onclick = () => { view = b.dataset.v; syncView(); if (view === "edit") seekOut(out); });
+
+async function play() {
+  if (view === "edit" && out >= tl.outputSeconds - 0.05) seekOut(0);
+  ensureAudio(); await audio.ac.resume();
+  video.playbackRate = view === "edit" ? tl.speed : 1;
+  await video.play(); playing = true; $("#play").textContent = "❚❚"; $("#bigplay").classList.add("hide");
+}
+function pause() { video.pause(); playing = false; $("#play").textContent = "▶"; }
+const toggle = () => (playing ? pause() : play());
+$("#play").onclick = toggle; $("#bigplay").onclick = toggle; cv.onclick = toggle;
+video.addEventListener("ended", () => { pause(); if (onEnd) onEnd(); });
+let onEnd = null;
+
+function tick() {
+  if (playing && view === "edit") {
+    video.playbackRate = tl.speed;
+    const t = video.currentTime;
+    if (!tl.kept(t)) {
+      const next = tl.keep.find(([s]) => s > t);
+      if (next) video.currentTime = next[0] + 0.001; else { pause(); if (onEnd) onEnd(); }
+    }
+    const o = tl.toOutput(video.currentTime); if (o !== null) out = o;
+  }
+  if (!playing && view === "edit") { const o = tl.toOutput(video.currentTime); if (o !== null) out = o; }
+  if (playing && view === "raw") video.playbackRate = 1;
+  musicLevel();
+  draw(cv, false);
+  drawTimeline();
+  const cur = view === "edit" ? out : video.currentTime, total = view === "edit" ? tl.outputSeconds : tl.duration;
+  $("#time").textContent = `${fmt(cur)} / ${fmt(total)}`;
+  highlightWord();
+  requestAnimationFrame(tick);
+}
+const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
+let lastWord = -1;
+function highlightWord() {
+  const t = video.currentTime;
+  const i = words.findIndex((w) => t >= w.start && t < w.end + 0.08);
+  if (i !== lastWord) { $("#tr .now")?.classList.remove("now"); if (i >= 0) $(`#tr span[data-i="${i}"]`)?.classList.add("now"); lastWord = i; }
+}
+
+// ---------------------------------------------------------------- drawing the frame
+function frameSize(aspect, exportMode) {
+  const vw = video.videoWidth || 960, vh = video.videoHeight || 540;
+  if (aspect === "16:9") return [vw, vh];
+  return { "9:16": [540, 960], "1:1": [540, 540], "4:5": [540, 675] }[aspect];
+}
+function draw(canvas, exportMode) {
+  const aspect = view === "raw" && !exportMode ? "16:9" : tl.aspect;
+  const [W, H] = frameSize(aspect);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  const ctx = canvas.getContext("2d");
+  const vw = video.videoWidth || 960, vh = video.videoHeight || 540;
+  // crop region of the source
+  const r = RATIO[aspect];
+  let sw = vw, sh = vh, sx = 0, sy = 0;
+  if (vw / vh > r) { sw = vh * r; sx = (vw - sw) * tl.focus; } else if (vw / vh < r) { sh = vw / r; sy = (vh - sh) / 2; }
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  if (video.readyState >= 2) ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H);
+  if (view === "raw" && !exportMode) return;
+  const t = video.currentTime, o = tl.toOutput(t) ?? out;
+  if (tl.title && o < tl.title.seconds) drawTitle(ctx, W, H, tl.title.text, o, tl.title.seconds);
+  if (tl.captions !== "off") drawCaptions(ctx, W, H, t);
+  if (tl.fades) {
+    const a = Math.max(0, 1 - o / tl.fades, 1 - (tl.outputSeconds - o) / tl.fades);
+    if (a > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, a)})`; ctx.fillRect(0, 0, W, H); }
+  }
+}
+function drawTitle(ctx, W, H, text, o, dur) {
+  const a = Math.min(1, o / 0.25, (dur - o) / 0.3);
+  const fs = Math.round(Math.min(W, H) * (W < H ? 0.085 : 0.07));
+  ctx.save(); ctx.globalAlpha = Math.max(0, a);
+  ctx.font = `900 ${fs}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const lines = wrap(ctx, text, W * 0.86);
+  lines.forEach((ln, i) => { const y = H * 0.1 + i * fs * 1.12; ctx.lineWidth = fs * 0.14; ctx.strokeStyle = "rgba(0,0,0,.85)"; ctx.lineJoin = "round"; ctx.strokeText(ln, W / 2, y); ctx.fillStyle = "#fff"; ctx.fillText(ln, W / 2, y); });
+  ctx.restore();
+}
+function wrap(ctx, text, max) {
+  const out = []; let cur = "";
+  for (const w of text.split(" ")) { const n = cur ? cur + " " + w : w; if (cur && ctx.measureText(n).width > max) { out.push(cur); cur = w; } else cur = n; }
+  if (cur) out.push(cur); return out;
+}
+const LINE = { "16:9": 40, "9:16": 22, "1:1": 26, "4:5": 26 };
+function captionChunks() { // same grouping as render.caption_chunks, in source time
+  const chunks = []; let cur = [];
+  for (const w of tl.keptWords()) {
+    const len = [...cur, w].map((x) => x.text).join(" ").length;
+    if (cur.length && (len > LINE[tl.aspect] || ((tl.toOutput(w.start) ?? 0) - (tl.toOutput(cur[cur.length - 1].end - 0.01) ?? 0)) > 0.45)) { chunks.push(cur); cur = []; }
+    cur.push(w);
+    if (/[.?!]$/.test(w.text)) { chunks.push(cur); cur = []; }
+  }
+  if (cur.length) chunks.push(cur);
+  return chunks;
+}
+let chunkCache = { key: "", chunks: [] };
+function drawCaptions(ctx, W, H, t) {
+  const key = JSON.stringify([tl.keep, tl.aspect]);
+  if (chunkCache.key !== key) chunkCache = { key, chunks: captionChunks() };
+  const c = chunkCache.chunks.find((ch) => t >= ch[0].start - 0.05 && t < ch[ch.length - 1].end + 0.35);
+  if (!c) return;
+  const karaoke = tl.captions === "karaoke", boxed = tl.captions === "boxed";
+  const fs = Math.round((W < H ? W * 0.075 : H * 0.055) * (karaoke ? 1.12 : 1));
+  ctx.save(); ctx.font = `${karaoke ? 900 : 700} ${fs}px Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  const toks = c.map((w) => (karaoke ? w.text.toUpperCase() : w.text));
+  const line = toks.join(" "), lw = ctx.measureText(line).width, y = H * (W < H ? 0.875 : 0.86);
+  if (boxed) { ctx.fillStyle = "rgba(10,10,20,.8)"; const px = fs * 0.45; ctx.beginPath(); (ctx.roundRect || ctx.rect).call(ctx, W / 2 - lw / 2 - px, y - fs * 0.75, lw + px * 2, fs * 1.5, fs * 0.25); ctx.fill(); }
+  let x = W / 2 - lw / 2;
+  toks.forEach((tk, i) => {
+    const active = karaoke && t >= c[i].start && (i === c.length - 1 || t < c[i + 1].start);
+    if (!boxed) { ctx.lineWidth = fs * 0.16; ctx.strokeStyle = "rgba(0,0,0,.92)"; ctx.strokeText(tk, x, y); }
+    ctx.fillStyle = active ? "#FFC861" : "#fff"; ctx.fillText(tk, x, y);
+    x += ctx.measureText(tk + " ").width;
+  });
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- timeline
+function drawTimeline() {
+  const dpr = window.devicePixelRatio || 1, W = Math.round(tlc.getBoundingClientRect().width * dpr), H = Math.round(112 * dpr);
+  if (tlc.width !== W) { tlc.width = W; tlc.height = H; }
+  const ctx = tlc.getContext("2d"); ctx.clearRect(0, 0, W, H);
+  const x = (t) => (t / tl.duration) * W;
+  ctx.fillStyle = "#3a2030"; ctx.fillRect(0, H * 0.12, W, H * 0.5);
+  ctx.fillStyle = "rgba(120,200,255,.85)";
+  for (const [s, e] of tl.keep) ctx.fillRect(x(s), H * 0.12, Math.max(1, x(e) - x(s)), H * 0.5);
+  ctx.fillStyle = "rgba(255,255,255,.35)";
+  for (const w of words) ctx.fillRect(x(w.start), H * 0.72, Math.max(1, x(w.end) - x(w.start) - dpr), H * 0.12);
+  ctx.fillStyle = "#9aa3c0"; ctx.font = `${11 * dpr}px "JetBrains Mono", monospace`;
+  for (let s = 0; s < tl.duration; s += 10) ctx.fillText(`${s}s`, x(s) + 3 * dpr, H - 4 * dpr);
+  ctx.fillStyle = "#fff"; ctx.fillRect(x(video.currentTime) - dpr, 0, 2 * dpr, H);
+}
+tlc.onclick = (e) => { const r = tlc.getBoundingClientRect(); const t = ((e.clientX - r.left) / r.width) * tl.duration; if (view === "edit" && !tl.kept(t)) { const n = tl.keep.find(([s]) => s > t); video.currentTime = n ? n[0] : t; } else video.currentTime = t; const o = tl.toOutput(video.currentTime); if (o !== null) out = o; };
+
+// ---------------------------------------------------------------- audio: voice + original music bed with ducking
+let audio = null;
+function ensureAudio() {
+  if (audio) return;
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const dest = ac.createMediaStreamDestination();
+  const voice = ac.createMediaElementSource(video); voice.connect(ac.destination); voice.connect(dest);
+  const musicGain = ac.createGain(); musicGain.gain.value = 0; musicGain.connect(ac.destination); musicGain.connect(dest);
+  const chords = [[261.63, 329.63, 392], [196, 246.94, 293.66], [220, 261.63, 329.63], [174.61, 220, 261.63]];
+  const voices = [0, 1, 2].map(() => { const o = ac.createOscillator(); o.type = "triangle"; const gn = ac.createGain(); gn.gain.value = 0.12; o.connect(gn).connect(musicGain); o.start(); return o; });
+  let k = 0; setInterval(() => { chords[k % 4].forEach((f, i) => voices[i].frequency.setTargetAtTime(f / 2, ac.currentTime, 0.08)); k++; }, 2400);
+  audio = { ac, dest, musicGain };
+}
+function musicLevel() {
+  if (!audio) return;
+  let target = 0;
+  if (tl.music && playing && view === "edit") {
+    const speaking = words.some((w) => video.currentTime >= w.start - 0.05 && video.currentTime < w.end + 0.1);
+    target = tl.music.volume * (tl.music.duck && speaking ? 0.35 : 1) * 1.6;
+  }
+  audio.musicGain.gain.setTargetAtTime(target, audio.ac.currentTime, 0.12);
+}
+
+// ---------------------------------------------------------------- export
+$("#edl").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(tl.summary(), null, 1)], { type: "application/json" }));
+  a.download = "bakery-raw.edit.json"; a.click();
+};
+$("#render").onclick = async () => {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { $("#rhint").textContent = "This browser can't record video. Try Chrome, Edge or Firefox."; return; }
+  const btn = $("#render"); btn.disabled = true;
+  view = "edit"; syncView(); pause(); ensureAudio(); await audio.ac.resume();
+  const rc = document.createElement("canvas"); const stream = rc.captureStream(30);
+  audio.dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  const type = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9,opus", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m)) || "";
+  const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : {});
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const prog = $("#prog"); prog.style.display = "block";
+  let raf; const loop = () => { draw(rc, true); prog.firstElementChild.style.width = (100 * out) / tl.outputSeconds + "%"; raf = requestAnimationFrame(loop); };
+  rec.onstop = () => {
+    cancelAnimationFrame(raf); onEnd = null;
+    const ext = (rec.mimeType || type).includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: rec.mimeType || "video/webm" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `cutroom-edit.${ext}`; a.click();
+    btn.disabled = false; prog.style.display = "none"; $("#rhint").textContent = `Done: ${(blob.size / 1e6).toFixed(1)} MB ${ext.toUpperCase()}, ${tl.outputSeconds.toFixed(1)}s.`;
+  };
+  seekOut(0); await new Promise((r) => video.addEventListener("seeked", r, { once: true }));
+  onEnd = () => rec.state === "recording" && rec.stop();
+  rec.start(500); loop(); await play();
+};
+document.addEventListener("keydown", (e) => { if (e.code === "Space" && !["INPUT", "BUTTON"].includes(document.activeElement.tagName)) { e.preventDefault(); toggle(); } });
+
+video.src = SAMPLE.video;
+video.addEventListener("loadeddata", () => draw(cv, false), { once: true });
+refresh();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
