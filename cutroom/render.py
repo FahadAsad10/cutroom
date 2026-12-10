@@ -230,6 +230,7 @@ def build_command(tl: Timeline, video: str | Path, out: str | Path, workdir: Pat
 
 
 def render(tl: Timeline, video: str | Path, out: str | Path) -> Path:
+    Path(out).resolve().parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         cmd = build_command(tl, video, out, Path(td))
         subprocess.run(cmd, check=True, cwd=td)
